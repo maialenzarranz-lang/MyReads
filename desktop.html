@@ -222,7 +222,7 @@ section{display:none}section.active{display:block}
   <div class="nav-links">
     <button class="nl active" data-sec="overview" onclick="showSec('overview',this)">Read stats</button>
     <button class="nl" data-sec="tbr" onclick="showSec('tbr',this)">Want to read</button>
-    <button class="nl" data-sec="triage" onclick="showSec('triage',this)">TBR Triage</button>
+    <button class="nl" data-sec="triage" onclick="showSec('triage',this)">Book Triage</button>
     <button class="nl" data-sec="shelves" onclick="showSec('shelves',this)">Shelves</button>
     <button class="nl" data-sec="stats" onclick="showSec('stats',this)">Stats</button>
     <button class="nl" data-sec="calendar" onclick="showSec('calendar',this)">Calendar</button>
@@ -266,7 +266,7 @@ section{display:none}section.active{display:block}
 </section>
 <section id="triage">
   <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:1.25rem;flex-wrap:wrap">
-    <div class="sec-title" style="margin:0">TBR Triage</div>
+    <div class="sec-title" style="margin:0">Book Triage</div>
     <div style="font-size:12px;color:var(--tl)">Mark books → export lists → update Goodreads &amp; Sheets</div>
   </div>
   <div class="triage-stats" id="triage-stats-bar"></div>
@@ -418,14 +418,13 @@ function renderTriagePage(){
   var total=books.length;
   var readC=books.filter(function(b){return b.shelf==='read';}).length;
   var curC=books.filter(function(b){return b.shelf==='currently-reading';}).length;
-  var tbrArr=books.filter(function(b){return b.shelf==='to-read';});
-  var tbrC=tbrArr.length;
+  var tbrC=books.filter(function(b){return b.shelf==='to-read';}).length;
   var dnfC=books.filter(function(b){return b.shelf==='did-not-finish'||b.shelf==='dnf';}).length;
-  var checkedC=tbrArr.filter(function(b){return b.checked;}).length;
-  var pendingC=tbrC-checkedC;
+  var checkedC=books.filter(function(b){return b.checked;}).length;
+  var pendingC=total-checkedC;
   var pct=function(n,d){return d>0?(n/d*100).toFixed(2)+'%':'0.00%';};
-  document.getElementById('triage-stats-bar').innerHTML=mkTsCard('s-sky','Total books in library',total,'books')+mkTsCard('s-sage','Read',readC,'books')+mkTsCard('s-sand','Currently reading',curC,'books')+mkTsCard('s-lav','Want to read',tbrC,'books')+(dnfC?mkTsCard('s-rose','DNF',dnfC,'books'):'')+mkTsCard('s-mint','Triaged ✓',checkedC,pct(checkedC,tbrC)+' of TBR')+mkTsCard('s-rose','Pending triage',pendingC,pct(pendingC,tbrC)+' of TBR');
-  buildTriageFilterDropdowns(tbrArr);
+  document.getElementById('triage-stats-bar').innerHTML=mkTsCard('s-sky','Total books',total,'books')+mkTsCard('s-sage','Read',readC,'books')+mkTsCard('s-sand','Currently reading',curC,'books')+mkTsCard('s-lav','Want to read',tbrC,'books')+(dnfC?mkTsCard('s-rose','DNF',dnfC,'books'):'')+mkTsCard('s-mint','Triaged ✓',checkedC,pct(checkedC,total)+' of library')+mkTsCard('s-rose','Pending triage',pendingC,pct(pendingC,total)+' of library');
+  buildTriageFilterDropdowns(books);
   applyTriageFilters();
 }
 function mkTsCard(cls,label,val,sub){return'<div class="ts-card '+cls+'"><div class="ts-label">'+label+'</div><div class="ts-value">'+val+'</div><div class="ts-sub">'+sub+'</div></div>';}
@@ -439,16 +438,16 @@ function buildTriageFilterDropdowns(tbr){
   window._ddExcShelfMap=excShelfMap;
   renderExcShelfDropdown();
 
-  // Genres from TBR
+  // Genres from ALL books
   var gmap={};
-  tbr.forEach(function(b){(b.genre||'').split(',').map(function(s){return s.trim();}).filter(Boolean).forEach(function(g){gmap[g]=(gmap[g]||0)+1;});});
+  books.forEach(function(b){(b.genre||'').split(',').map(function(s){return s.trim();}).filter(Boolean).forEach(function(g){gmap[g]=(gmap[g]||0)+1;});});
   var allGenres=Object.keys(gmap).sort(function(a,b){return gmap[b]-gmap[a];});
   window._ddGenres=allGenres;window._ddGmap=gmap;
   renderDropdownItems('genre-dd',allGenres,gmap,fpGenres);
 
-  // Bookshelves (custom only, not exclusive shelf values) from TBR
+  // Bookshelves (custom only) from ALL books
   var smap={};
-  tbr.forEach(function(b){(b.shelves||[]).forEach(function(s){if(s)smap[s]=(smap[s]||0)+1;});});
+  books.forEach(function(b){(b.shelves||[]).forEach(function(s){if(s)smap[s]=(smap[s]||0)+1;});});
   var allShelves=Object.keys(smap).sort(function(a,b){return smap[b]-smap[a];});
   window._ddShelves=allShelves;window._ddSmap=smap;
   renderDropdownItems('shelf-dd',allShelves,smap,fpShelves);
@@ -488,7 +487,7 @@ function updateDropdownBadges(){var gc=Object.keys(fpGenres).length,sc=Object.ke
 function setFpChecked(v,btn){fpChecked=v;document.querySelectorAll('#fpchk-all,#fpchk-yes,#fpchk-no').forEach(function(b){b.classList.remove('sel');});btn.classList.add('sel');applyTriageFilters();}
 
 function applyTriageFilters(){
-  // Start with all to-read books, but exclusive shelf filter can expand/contract the pool
+  // Default pool is ALL books; exclusive shelf filter narrows/excludes
   var hasIncExc=Object.keys(fpExcShelves).some(function(k){return fpExcShelves[k]==='inc';});
   var hasExcExc=Object.keys(fpExcShelves).some(function(k){return fpExcShelves[k]==='exc';});
 
@@ -498,8 +497,8 @@ function applyTriageFilters(){
     var incExcShelves=Object.keys(fpExcShelves).filter(function(k){return fpExcShelves[k]==='inc';});
     pool=books.filter(function(b){return incExcShelves.indexOf(b.exclusiveShelf||b.shelf)>=0;});
   } else {
-    // Default: only to-read, minus any excluded exclusive shelves
-    pool=books.filter(function(b){return b.shelf==='to-read';});
+    // Default: all books
+    pool=books.slice();
   }
   if(hasExcExc){
     var excExcShelves=Object.keys(fpExcShelves).filter(function(k){return fpExcShelves[k]==='exc';});
@@ -547,8 +546,7 @@ function applyTriageFilters(){
   });
 
   triageFilteredKeys=filtered.map(bookKey);
-  var tbrTotal=books.filter(function(b){return b.shelf==='to-read';}).length;
-  document.getElementById('triage-results-count').textContent='Showing '+filtered.length+' of '+pool.length+(pool.length!==tbrTotal?' (filtered pool)':' TBR books');
+  document.getElementById('triage-results-count').textContent='Showing '+filtered.length+' of '+pool.length+(pool.length!==books.length?' (filtered pool)':' books');
   renderTriageList(filtered);
 }
 
@@ -585,8 +583,8 @@ function getBookRawRow(b){if(!rawRows||rawRows.length<2)return null;var headers=
 function buildExportCSV(bkList,setCheckedTrue){if(!rawHeaders||!rawHeaders.length){var lines=[['Title','Author','Shelf','Rating','Pages','Date Read','Date Added','Genre','Avg Rating','Year Published','Ratings Count','Checked'].join(',')];bkList.forEach(function(b){lines.push([csvQ(b.title),csvQ(b.author),csvQ(b.shelf),b.rating,b.pages,csvQ(b.dateRead),csvQ(b.dateAdded),csvQ(b.genre),csvQ(b.avgRating),csvQ(b.yearPublished),b.ratingsCount,setCheckedTrue?'TRUE':(b.checked?'TRUE':'FALSE')].join(','));});return lines.join('\n');}var headerLine=rawHeaders.map(csvQ).join(',');var lines=[headerLine];var checkedColIdx=-1;rawHeaders.forEach(function(h,i){if(h.toLowerCase().trim()==='checked')checkedColIdx=i;});bkList.forEach(function(b){var row=getBookRawRow(b);if(row){var r=row.slice();if(setCheckedTrue&&checkedColIdx>=0)r[checkedColIdx]='TRUE';while(r.length<rawHeaders.length)r.push('');lines.push(r.map(csvQ).join(','));}else{var fr=rawHeaders.map(function(h){var hl=h.toLowerCase().trim();if(hl==='title')return b.title;if(hl.indexOf('author')>=0)return b.author;if(hl==='exclusive shelf')return b.shelf;if(hl==='my rating')return b.rating;if(hl.indexOf('pages')>=0)return b.pages;if(hl==='date read')return b.dateRead;if(hl==='date added')return b.dateAdded;if(hl.indexOf('genre')>=0)return b.genre;if(hl==='avg rating')return b.avgRating;if(hl.indexOf('year')>=0)return b.yearPublished;if(hl.indexOf('ratings count')>=0)return b.ratingsCount;if(hl==='checked')return setCheckedTrue?'TRUE':(b.checked?'TRUE':'FALSE');return'';});lines.push(fr.map(csvQ).join(','));}});return lines.join('\n');}
 function csvQ(v){var s=String(v==null?'':v);if(s.indexOf(',')>=0||s.indexOf('"')>=0||s.indexOf('\n')>=0)return'"'+s.replace(/"/g,'""')+'"';return s;}
 function downloadCSV(content,filename){var blob=new Blob([content],{type:'text/csv;charset=utf-8;'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);}
-function exportRemove(){var bkList=Object.keys(triageDecisions).filter(function(k){return triageDecisions[k]==='remove';}).map(function(k){return books.find(function(b){return bookKey(b)===k;});}).filter(Boolean);if(!bkList.length){showToast('No books marked for removal');return;}downloadCSV(buildExportCSV(bkList,false),'tbr_to_remove.csv');showToast('Exported '+bkList.length+' books to remove');}
-function exportKeep(){var bkList=Object.keys(triageDecisions).filter(function(k){return triageDecisions[k]==='keep';}).map(function(k){return books.find(function(b){return bookKey(b)===k;});}).filter(Boolean);if(!bkList.length){showToast('No books marked to keep');return;}downloadCSV(buildExportCSV(bkList,true),'tbr_to_keep_checked.csv');showToast('Exported '+bkList.length+' books to keep (Checked=TRUE)');}
+function exportRemove(){var bkList=Object.keys(triageDecisions).filter(function(k){return triageDecisions[k]==='remove';}).map(function(k){return books.find(function(b){return bookKey(b)===k;});}).filter(Boolean);if(!bkList.length){showToast('No books marked for removal');return;}downloadCSV(buildExportCSV(bkList,false),'book_triage_remove.csv');showToast('Exported '+bkList.length+' books to remove');}
+function exportKeep(){var bkList=Object.keys(triageDecisions).filter(function(k){return triageDecisions[k]==='keep';}).map(function(k){return books.find(function(b){return bookKey(b)===k;});}).filter(Boolean);if(!bkList.length){showToast('No books marked to keep');return;}downloadCSV(buildExportCSV(bkList,true),'book_triage_keep_checked.csv');showToast('Exported '+bkList.length+' books to keep (Checked=TRUE)');}
 function renderShelves(){var labels={read:'Read','currently-reading':'Currently reading','to-read':'Want to read'};document.getElementById('shelf-primary').innerHTML=['read','currently-reading','to-read'].map(function(s){return'<button class="sf-btn'+(s===activeShelf?' active':'')+'" onclick="setShelf(\''+s+'\',this)">'+labels[s]+'</button>';}).join('');renderSubShelves();}
 function setShelf(s,btn){activeShelf=s;activeSub='all';document.querySelectorAll('.sf-btn').forEach(function(b){b.classList.remove('active');});btn.classList.add('active');renderSubShelves();}
 function renderSubShelves(){var pool=books.filter(function(b){return b.shelf===activeShelf;});var smap={};pool.forEach(function(b){(b.shelves||[]).forEach(function(s){if(s)smap[s]=1;});});var subs=Object.keys(smap);document.getElementById('shelf-sub').innerHTML=subs.length?'<button class="ss-btn'+(activeSub==='all'?' active':'')+'" onclick="setSubShelf(\'all\',this)">All</button>'+subs.map(function(s){return'<button class="ss-btn'+(s===activeSub?' active':'')+'" onclick="setSubShelf(\''+escJ(s)+'\',this)">'+escH(s)+'</button>';}).join(''):'';renderBooksGrid(pool);}
